@@ -360,6 +360,22 @@ jobs:
       - name: Verify NPM fixture
         run: bash npm/test/verify-update.sh
 
+      - name: Setup test fixtures in a subdirectory
+        run: |
+          mkdir npm-fixture
+          cp npm/test/package.json npm/test/package-lock.json npm/test/.nvmrc npm-fixture/
+
+      - name: Test NPM dependencies updater in a subdirectory
+        uses: ./npm
+        with:
+          dry-run: 'true'
+          base-branch: main
+          working-dir: npm-fixture
+
+      - name: Verify NPM fixture in a subdirectory
+        working-directory: npm-fixture
+        run: bash ../npm/test/verify-update.sh
+
   test-pnpm:
     name: Test pnpm Dependencies Updater
     runs-on: ubuntu-latest
