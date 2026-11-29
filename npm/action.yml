@@ -74,6 +74,18 @@ runs:
       with:
         merge-method: ${{ inputs.merge-method }}
 
+    # The file lists of check-changes and create-pr are split on whitespace, so a directory with whitespace in its
+    # name would update the files but never open the pull request.
+    - name: Validate working directory
+      shell: bash
+      env:
+        WORKING_DIR: ${{ inputs.working-dir }}
+      run: |
+        if [[ "$WORKING_DIR" =~ [[:space:]] ]]; then
+          echo "::error::Invalid working-dir '$WORKING_DIR'. It must not contain whitespace."
+          exit 1
+        fi
+
     - name: Checkout and setup
       if: inputs.dry-run != 'true'
       uses: alchemaxinc/composite-toolbox/checkout-and-setup@v1
