@@ -38,6 +38,7 @@ jobs:
 | `pr-title`          | Title of the pull request                                   | :x:                | `Update NPM Dependencies` |
 | `commit-message`    | Commit message for the update                               | :x:                | `Update NPM dependencies` |
 | `excluded-packages` | Comma-separated packages to exclude                         | :x:                | -                         |
+| `working-dir`       | Directory that holds `package.json`, relative to the root   | :x:                | `.`                       |
 | `relock`            | Regenerate `package-lock.json`                              | :x:                | `false`                   |
 | `app-slug`          | GitHub App slug for commit attribution                      | :x:                | -                         |
 | `auto-merge`        | Enable automatic pull request merge                         | :x:                | `false`                   |
@@ -47,6 +48,7 @@ jobs:
 
 ## :warning: Prerequisites
 
-- Add a `package.json` file to the repository.
-- Specify the Node.js version in `.nvmrc`.
+- Add a `package.json` file to the repository, or to the `working-dir`
+  directory.
+- Specify the Node.js version in `.nvmrc`, next to `package.json`.
 - Give the action write permissions to create branches and pull requests.
