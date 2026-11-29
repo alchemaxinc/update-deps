@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Update CircleCI Orbs
-        uses: alchemaxinc/update-deps/circleci-orbs@v2.11.4
+        uses: alchemaxinc/update-deps/circleci-orbs@v2.12.0
         with:
           token: ${{ github.token }}
           base-branch: 'main'
