@@ -58,8 +58,19 @@ The action finds `.csproj`, `.fsproj`, and `.vbproj` files outside `bin/` and
 `obj/` directories. For each project, it runs
 `dotnet package list --outdated --format json` to find top-level packages with a
 newer version. Then it runs `dotnet package update` for each package with the
-exact new version. The action skips version ranges and floating versions, such
-as `[1.0, 2.0)` and `1.*`, with a warning.
+exact new version.
+
+The action skips these packages with a warning:
+
+- Version ranges and floating versions, such as `[1.0, 2.0)` and `1.*`.
+- Versions that come from an MSBuild property, such as `$(PackageVersion)`.
+- Packages with a different version for each target framework.
+- Packages declared in imported files, such as `Directory.Build.props`. The
+  SDK cannot edit these files.
+
+If the action cannot list the packages of a project, for example because a
+restore fails, it reports the reason and continues with the other projects. If
+it cannot list the packages of any project, the step fails.
 
 The pull request includes the changed project files, `Directory.Packages.props`
 files, and `packages.lock.json` files next to the projects.
