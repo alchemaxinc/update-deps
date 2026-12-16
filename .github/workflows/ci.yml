@@ -252,6 +252,9 @@ jobs:
           - name: Cargo
             directory: cargo
             has-requirements: false
+          - name: NuGet
+            directory: nuget
+            has-requirements: false
           - name: Docker
             directory: docker
             has-requirements: true
@@ -420,6 +423,24 @@ jobs:
       - name: Verify Cargo fixture
         run: bash cargo/test/verify-update.sh
 
+  test-nuget:
+    name: Test NuGet Dependencies Updater
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout-code
+
+      - name: Setup test fixtures
+        run: cp -r nuget/test/wrapper .
+
+      - name: Test NuGet dependencies updater
+        uses: ./nuget
+        with:
+          dry-run: 'true'
+          base-branch: main
+
+      - name: Verify NuGet fixture
+        run: bash nuget/test/verify-update.sh
+
   test-terraform:
     name: Test Terraform Dependencies Updater
     runs-on: ubuntu-latest
@@ -476,6 +497,7 @@ jobs:
       - test-npm
       - test-pnpm
       - test-cargo
+      - test-nuget
       - test-terraform
       - test-docker
     steps:
@@ -496,6 +518,7 @@ jobs:
             "${{ needs.test-npm.result }}"
             "${{ needs.test-pnpm.result }}"
             "${{ needs.test-cargo.result }}"
+            "${{ needs.test-nuget.result }}"
             "${{ needs.test-terraform.result }}"
             "${{ needs.test-docker.result }}"
           )

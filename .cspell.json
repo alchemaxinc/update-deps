@@ -1,6 +1,16 @@
 {
   "language": "en",
-  "words": ["alchemaxinc", "relock", "octocat", "pnpm", "serde"],
+  "words": [
+    "alchemaxinc",
+    "relock",
+    "octocat",
+    "pnpm",
+    "serde",
+    "csproj",
+    "fsproj",
+    "vbproj",
+    "nuget"
+  ],
   "files": ["*.md", "*/**/*.md"],
   "ignoreWords": ["tfvars"],
   "ignorePaths": [],

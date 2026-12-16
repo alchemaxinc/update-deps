@@ -1,0 +1,200 @@
+name: 'Update NuGet Dependencies'
+
+description: 'Update NuGet package references in .NET projects'
+
+inputs:
+  token:
+    required: false
+    description: 'GitHub token'
+    default: ${{ github.token }}
+
+  base-branch:
+    required: true
+    description: 'Base branch for the pull request'
+
+  branch-prefix:
+    required: false
+    description: 'Branch prefix'
+    default: 'update-dependencies'
+
+  pr-title:
+    required: false
+    description: 'Title of the pull request'
+    default: 'Update NuGet Dependencies'
+
+  commit-message:
+    required: false
+    description: 'Commit message for the update'
+    default: 'Update NuGet dependencies'
+
+  app-slug:
+    required: false
+    description: 'GitHub App slug for commit attribution. When set, Git uses the app bot identity.'
+    default: ''
+
+  auto-merge:
+    required: false
+    description: 'Enable automatic merge for a successful pull request'
+    default: 'false'
+
+  merge-method:
+    required: false
+    description: 'Merge method for automatic merging. Use merge, squash, or rebase.'
+    default: 'merge'
+
+  skip-if-pr-exists:
+    required: false
+    description: 'Do not create a pull request when an open pull request with this title exists on the base branch.'
+    default: 'false'
+
+  dotnet-version:
+    required: false
+    description: '.NET SDK version to install when the repository has no global.json. The package commands need .NET 10 or later.'
+    default: '10.x'
+
+  include-prerelease:
+    required: false
+    description: 'Consider prerelease package versions'
+    default: 'false'
+
+  dry-run:
+    required: false
+    description: 'Test mode updates a pre-checked-out working tree. It does not check out or create a pull request.'
+    default: 'false'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Validate merge method
+      uses: alchemaxinc/composite-toolbox/validate-merge-method@v1
+      with:
+        merge-method: ${{ inputs.merge-method }}
+
+    - name: Checkout and setup
+      if: inputs.dry-run != 'true'
+      uses: alchemaxinc/composite-toolbox/checkout-and-setup@v1
+      with:
+        token: ${{ inputs.token }}
+        app-slug: ${{ inputs.app-slug }}
+
+    - name: Check for existing pull request
+      id: check_existing_pr
+      if: inputs.dry-run != 'true' && inputs.skip-if-pr-exists == 'true'
+      uses: alchemaxinc/composite-toolbox/check-existing-pr@v1
+      with:
+        token: ${{ inputs.token }}
+        pr-title: ${{ inputs.pr-title }}
+        base-branch: ${{ inputs.base-branch }}
+
+    - name: Find global.json
+      id: global_json
+      if: steps.check_existing_pr.outputs.exists != 'true'
+      shell: bash
+      run: |
+        if [ -f global.json ]; then
+          echo "file=global.json" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Setup .NET SDK
+      if: steps.check_existing_pr.outputs.exists != 'true'
+      uses: actions/setup-dotnet@v6
+      with:
+        global-json-file: ${{ steps.global_json.outputs.file }}
+        dotnet-version: ${{ steps.global_json.outputs.file == '' && inputs.dotnet-version || '' }}
+
+    - name: Discover project files
+      id: discover
+      if: steps.check_existing_pr.outputs.exists != 'true'
+      shell: bash
+      run: |
+        projects_file="$RUNNER_TEMP/nuget-projects"
+        find . \( -name '*.csproj' -o -name '*.fsproj' -o -name '*.vbproj' \) \
+          -not -path '*/bin/*' -not -path '*/obj/*' -not -path './.git/*' \
+          -print0 | sort -z > "$projects_file"
+        echo "projects_file=$projects_file" >> "$GITHUB_OUTPUT"
+        echo "::notice::The action found $(tr -cd '\0' < "$projects_file" | wc -c | tr -d ' ') project files"
+
+    - name: Update NuGet packages
+      id: update_deps
+      if: steps.check_existing_pr.outputs.exists != 'true'
+      shell: bash
+      run: |
+        python3 "${{ github.action_path }}/scripts/update_nuget_deps.py" \
+          ${{ inputs.include-prerelease == 'true' && '--include-prerelease' || '' }} \
+          --projects-file "${{ steps.discover.outputs.projects_file }}"
+
+    - name: Collect modified files
+      if: steps.check_existing_pr.outputs.exists != 'true'
+      id: collect_files
+      shell: bash
+      run: |
+        files=""
+        while IFS= read -r -d '' project; do
+          dir=$(dirname "$project")
+          files+=" $project"
+          if [ -f "$dir/packages.lock.json" ]; then
+            files+=" $dir/packages.lock.json"
+          fi
+        done < "${{ steps.discover.outputs.projects_file }}"
+
+        while IFS= read -r -d '' props; do
+          files+=" $props"
+        done < <(find . -name Directory.Packages.props -not -path './.git/*' -print0 | sort -z)
+
+        echo "files=${files# }" >> "$GITHUB_OUTPUT"
+
+    - name: Build PR body
+      if: steps.check_existing_pr.outputs.exists != 'true'
+      id: build_pr_body
+      shell: bash
+      env:
+        DEP_UPDATES: ${{ steps.update_deps.outputs.dep_updates }}
+        PR_BODY_SCRIPT: ${{ github.action_path }}/../shared/build_update_pr_body.py
+      run: |
+        preface_file="$RUNNER_TEMP/nuget-pr-preface.md"
+        updates_file="$RUNNER_TEMP/nuget-updates.json"
+        : > "$preface_file"
+        printf "%s" "$DEP_UPDATES" | python3 -c '
+        import json
+        import sys
+
+        json.dump(
+            [line.split("\t") for line in sys.stdin.read().splitlines() if line],
+            sys.stdout,
+        )
+        ' > "$updates_file"
+
+        python3 "$PR_BODY_SCRIPT" \
+          --title "# NuGet Dependencies Update" \
+          --columns "Package,Old,New,Project" \
+          --updates-file "$updates_file" \
+          --preface-file "$preface_file" \
+          --source-url "https://github.com/alchemaxinc/update-deps/tree/main/nuget"
+
+    - name: Check for changes
+      id: check_changes
+      if: inputs.dry-run != 'true' && steps.check_existing_pr.outputs.exists != 'true'
+      uses: alchemaxinc/composite-toolbox/check-changes@v1
+      with:
+        files: ${{ steps.collect_files.outputs.files }}
+
+    - name: Create Pull Request
+      id: open-pr
+      if: inputs.dry-run != 'true' && steps.check_changes.outputs.has_changes == 'true' && steps.check_existing_pr.outputs.exists != 'true'
+      uses: alchemaxinc/composite-toolbox/create-pr@v1
+      with:
+        token: ${{ inputs.token }}
+        base-branch: ${{ inputs.base-branch }}
+        branch-prefix: ${{ inputs.branch-prefix }}
+        files: ${{ steps.collect_files.outputs.files }}
+        commit-message: ${{ inputs.commit-message }}
+        pr-title: ${{ inputs.pr-title }}
+        pr-body: ${{ fromJSON(steps.build_pr_body.outputs.pr_body) }}
+
+    - name: Auto-merge Pull Request
+      if: inputs.dry-run != 'true' && inputs.auto-merge == 'true' && steps.open-pr.outcome == 'success' && steps.check_existing_pr.outputs.exists != 'true'
+      uses: alchemaxinc/composite-toolbox/merge-pr@v1
+      with:
+        token: ${{ inputs.token }}
+        pull-request-number: ${{ steps.open-pr.outputs.pr_number }}
+        merge-method: ${{ inputs.merge-method }}
