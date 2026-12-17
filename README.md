@@ -12,6 +12,7 @@ This repository provides GitHub Actions that update software dependencies.
 - :arrows_counterclockwise: **[CircleCI Orbs](./circleci-orbs/README.md)** - Updates CircleCI orbs.
 - :globe_with_meridians: **[Terraform Dependencies](./terraform/README.md)** - Updates Terraform provider dependencies.
 - :crab: **[Cargo Dependencies](./cargo/README.md)** - Updates the Rust toolchain and Cargo dependencies.
+- :package: **[NuGet Dependencies](./nuget/README.md)** - Updates NuGet package references in .NET projects.
 - :octocat: **[GitHub Actions](./actions/README.md)** - Updates GitHub Actions in workflow files.
 - :whale: **[Docker Dependencies](./docker/README.md)** - Updates Docker image tags in Dockerfiles and docker-compose files.
 
@@ -52,6 +53,7 @@ black --check .
 python -m unittest discover -s actions -p "test_*.py" -v
 python -m unittest discover -s terraform -p "test_*.py" -v
 python -m unittest discover -s cargo -p "test_*.py" -v
+python -m unittest discover -s nuget -p "test_*.py" -v
 python -m unittest discover -s docker -p "test_*.py" -v
 python -m unittest discover -s shared -p "test_*.py" -v
 ```
