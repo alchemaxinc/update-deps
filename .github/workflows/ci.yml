@@ -91,6 +91,7 @@ jobs:
       - *checkout-code
 
       - name: Setup Python
+        id: setup-python
         uses: actions/setup-python@v7
         with:
           python-version: '${{ env.PYTHON_VERSION }}'
@@ -100,7 +101,7 @@ jobs:
         id: cache-black
         with:
           path: ~/.cache/ci-tools/black/${{ env.BLACK_VERSION }}
-          key: v1-black-${{ runner.os }}-${{ runner.arch }}-py${{ env.PYTHON_VERSION }}-${{ env.BLACK_VERSION }}
+          key: v2-black-${{ runner.os }}-${{ runner.arch }}-py${{ steps.setup-python.outputs.python-version }}-${{ env.BLACK_VERSION }}
 
       - name: Install Black
         if: steps.cache-black.outputs.cache-hit != 'true'
@@ -121,6 +122,7 @@ jobs:
       - *checkout-code
 
       - name: Setup Python
+        id: setup-python
         uses: actions/setup-python@v7
         with:
           python-version: '${{ env.PYTHON_VERSION }}'
@@ -130,7 +132,7 @@ jobs:
         id: cache-ruff
         with:
           path: ~/.cache/ci-tools/ruff/${{ env.RUFF_VERSION }}
-          key: v1-ruff-${{ runner.os }}-${{ runner.arch }}-py${{ env.PYTHON_VERSION }}-${{ env.RUFF_VERSION }}
+          key: v2-ruff-${{ runner.os }}-${{ runner.arch }}-py${{ steps.setup-python.outputs.python-version }}-${{ env.RUFF_VERSION }}
 
       - name: Install Ruff
         if: steps.cache-ruff.outputs.cache-hit != 'true'
