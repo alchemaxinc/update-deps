@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Update NuGet Dependencies
-        uses: alchemaxinc/update-deps/nuget@v2.12.0
+        uses: alchemaxinc/update-deps/nuget@v2.13.0
         with:
           token: ${{ github.token }}
           base-branch: 'main'
