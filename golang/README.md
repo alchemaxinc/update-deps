@@ -92,7 +92,8 @@ breaking changes.
 A dependency can require a newer Go version than the version in `go.mod`. By
 default, the action then raises the `go` line to the lowest version that the
 updated dependencies accept. The pull request lists this change with the module
-updates. This behavior applies to all strategies. The action does not raise the
+updates. If the repository has a `go.work` file, the pull request also includes
+its new Go version. This behavior applies to all strategies. The action does not raise the
 Go version when no dependency requires it.
 
 This feature needs Go 1.21 or later in `go.mod`.
@@ -102,6 +103,9 @@ separately.
 
 Set `allow-go-upgrade: 'false'` to keep the Go version in `go.mod`. The action
 then fails when a dependency requires a newer version.
+
+If the input is `'true'`, the action sets `GOTOOLCHAIN=auto` for later steps in
+the job. Those steps can then use the new Go version in `go.mod`.
 
 ## :warning: Prerequisites
 
