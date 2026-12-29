@@ -52,6 +52,11 @@ inputs:
     description: 'Dependency update strategy: controlled, direct, or everything'
     default: 'controlled'
 
+  allow-go-upgrade:
+    required: false
+    description: 'Raise the Go version in go.mod when an updated dependency requires a newer version'
+    default: 'true'
+
   dry-run:
     required: false
     description: 'Test mode updates a pre-checked-out working tree. It does not check out or create a pull request.'
@@ -89,6 +94,21 @@ runs:
         cache: true
         cache-dependency-path: '**/go.sum'
 
+    # setup-go sets GOTOOLCHAIN=local, which makes "go get" fail when a dependency
+    # requires a newer Go version. GOTOOLCHAIN=auto is not enough, because
+    # "go get -u ./..." does not switch toolchains. Run the latest toolchain instead.
+    # It raises the go line in go.mod only when a dependency requires it.
+    - name: Allow Go version upgrade
+      if: inputs.allow-go-upgrade == 'true' && steps.check_existing_pr.outputs.exists != 'true'
+      shell: bash
+      run: |
+        # Go versions before 1.21 do not support toolchain switching.
+        if latest=$(go list -m -f '{{.Version}}' go@latest); then
+          echo "GOTOOLCHAIN=go${latest}+auto" >> "$GITHUB_ENV"
+        else
+          echo "::warning::Could not find the latest Go toolchain. The Go version in go.mod stays unchanged."
+        fi
+
     - name: Validate update strategy
       if: steps.check_existing_pr.outputs.exists != 'true'
       shell: bash
@@ -115,6 +135,7 @@ runs:
         else
           go list -m -f '{{.Path}}@{{.Version}}' all | sort > "$RUNNER_TEMP/go-before.txt"
         fi
+        awk '$1 == "go" { print "go@" $2 }' go.mod >> "$RUNNER_TEMP/go-before.txt"
 
     - name: Update dependencies (controlled)
       if: inputs.strategy == 'controlled' && steps.check_existing_pr.outputs.exists != 'true'
@@ -144,6 +165,19 @@ runs:
           | awk '$NF ~ /^\[v/ { print $1 "@" substr($NF, 2, length($NF) - 2) }')
         go mod tidy
 
+    # setup-go can select a toolchain that is newer than the go line. That toolchain
+    # can raise the go line without a toolchain switch.
+    - name: Verify unchanged Go version
+      if: inputs.allow-go-upgrade != 'true' && steps.check_existing_pr.outputs.exists != 'true'
+      shell: bash
+      run: |
+        old=$(awk -F@ '$1 == "go" { print $2 }' "$RUNNER_TEMP/go-before.txt")
+        new=$(awk '$1 == "go" { print $2 }' go.mod)
+        if [ -n "$old" ] && [ "$old" != "$new" ]; then
+          echo "::error::The updated dependencies require Go $new, but go.mod has Go $old and allow-go-upgrade is not 'true'."
+          exit 1
+        fi
+
     - name: Collect update records
       id: collect_updates
       if: steps.check_existing_pr.outputs.exists != 'true'
@@ -156,6 +190,7 @@ runs:
         else
           after=$(go list -m -f '{{.Path}}@{{.Version}}' all | sort)
         fi
+        after=$(awk '$1 == "go" { print "go@" $2 }' go.mod; printf "%s\n" "$after")
 
         before=$(cat "$RUNNER_TEMP/go-before.txt")
         updates=""
@@ -180,6 +215,22 @@ runs:
         )
         ')
         echo "updates=$updates_json" >> "$GITHUB_OUTPUT"
+
+    # Later steps in the job must use the Go version in go.mod, not the latest one.
+    - name: Restore Go toolchain selection
+      if: inputs.allow-go-upgrade == 'true' && steps.check_existing_pr.outputs.exists != 'true'
+      shell: bash
+      run: echo "GOTOOLCHAIN=auto" >> "$GITHUB_ENV"
+
+    # "go get" also raises the go line in go.work. List only files that exist in the
+    # repository, because "git add" fails for a missing or ignored path.
+    - name: Collect modified files
+      id: collect_files
+      if: inputs.dry-run != 'true' && steps.check_existing_pr.outputs.exists != 'true'
+      shell: bash
+      run: |
+        files=$(git ls-files --cached --others --exclude-standard -- go.mod go.sum go.work go.work.sum | tr '\n' ' ')
+        echo "files=${files% }" >> "$GITHUB_OUTPUT"
 
     - name: Build PR description
       id: build_pr_body
@@ -207,7 +258,7 @@ runs:
       if: inputs.dry-run != 'true' && steps.check_existing_pr.outputs.exists != 'true'
       uses: alchemaxinc/composite-toolbox/check-changes@v1
       with:
-        files: 'go.mod go.sum'
+        files: ${{ steps.collect_files.outputs.files }}
 
     - name: Create Pull Request
       id: open-pr
@@ -217,7 +268,7 @@ runs:
         token: ${{ inputs.token }}
         base-branch: ${{ inputs.base-branch }}
         branch-prefix: ${{ inputs.branch-prefix }}
-        files: 'go.mod go.sum'
+        files: ${{ steps.collect_files.outputs.files }}
         commit-message: ${{ inputs.commit-message }}
         pr-title: ${{ inputs.pr-title }}
         pr-body: ${{ fromJSON(steps.build_pr_body.outputs.pr_body) }}

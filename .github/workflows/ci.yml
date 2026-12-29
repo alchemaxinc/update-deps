@@ -332,6 +332,7 @@ jobs:
         run: |
           cp golang/test/go.mod .
           cp golang/test/go.sum .
+          cp golang/test/main.go .
 
       - name: Test Go dependencies updater
         uses: ./golang

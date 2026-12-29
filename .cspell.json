@@ -9,7 +9,8 @@
     "csproj",
     "fsproj",
     "vbproj",
-    "nuget"
+    "nuget",
+    "GOTOOLCHAIN"
   ],
   "files": ["*.md", "*/**/*.md"],
   "ignoreWords": ["tfvars"],
