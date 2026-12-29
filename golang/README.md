@@ -43,6 +43,7 @@ jobs:
 | `merge-method`      | Merge method: `merge`, `squash`, or `rebase`                | :x:                | `merge`                      |
 | `skip-if-pr-exists` | Skip a new pull request when one with the same title exists | :x:                | `false`                      |
 | `strategy`          | Dependency update strategy                                  | :x:                | `controlled`                 |
+| `allow-go-upgrade`  | Raise the Go version in `go.mod` when a dependency needs it | :x:                | `true`                       |
 | `dry-run`           | Run without creating a pull request                         | :x:                | `false`                      |
 
 ## 📋 Update Strategies
@@ -85,6 +86,22 @@ done < <(go list -m -u all \
 
 **Use this strategy for:** Updates that need the latest versions and can accept
 breaking changes.
+
+## :arrow_up: Go Version Upgrades
+
+A dependency can require a newer Go version than the version in `go.mod`. By
+default, the action then raises the `go` line to the lowest version that the
+updated dependencies accept. The pull request lists this change with the module
+updates. This behavior applies to all strategies. The action does not raise the
+Go version when no dependency requires it.
+
+This feature needs Go 1.21 or later in `go.mod`.
+
+If other files also set the Go version, for example a `Dockerfile`, update them
+separately.
+
+Set `allow-go-upgrade: 'false'` to keep the Go version in `go.mod`. The action
+then fails when a dependency requires a newer version.
 
 ## :warning: Prerequisites
 

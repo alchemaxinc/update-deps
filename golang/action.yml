@@ -52,6 +52,11 @@ inputs:
     description: 'Dependency update strategy: controlled, direct, or everything'
     default: 'controlled'
 
+  allow-go-upgrade:
+    required: false
+    description: 'Raise the Go version in go.mod when an updated dependency requires a newer version'
+    default: 'true'
+
   dry-run:
     required: false
     description: 'Test mode updates a pre-checked-out working tree. It does not check out or create a pull request.'
@@ -89,6 +94,22 @@ runs:
         cache: true
         cache-dependency-path: '**/go.sum'
 
+    # setup-go sets GOTOOLCHAIN=local, which makes "go get" fail when a dependency
+    # requires a newer Go version. GOTOOLCHAIN=auto is not enough, because
+    # "go get -u ./..." does not switch toolchains. Run the latest toolchain instead.
+    # It raises the go line in go.mod only when a dependency requires it.
+    # Set it for the whole job because later go commands must read the updated go.mod.
+    - name: Allow Go version upgrade
+      if: inputs.allow-go-upgrade == 'true' && steps.check_existing_pr.outputs.exists != 'true'
+      shell: bash
+      run: |
+        # Go versions before 1.21 do not support toolchain switching.
+        if latest=$(go list -m -f '{{.Version}}' go@latest); then
+          echo "GOTOOLCHAIN=go${latest}+auto" >> "$GITHUB_ENV"
+        else
+          echo "::warning::Could not find the latest Go toolchain. The Go version in go.mod stays unchanged."
+        fi
+
     - name: Validate update strategy
       if: steps.check_existing_pr.outputs.exists != 'true'
       shell: bash
@@ -115,6 +136,7 @@ runs:
         else
           go list -m -f '{{.Path}}@{{.Version}}' all | sort > "$RUNNER_TEMP/go-before.txt"
         fi
+        awk '$1 == "go" { print "go@" $2 }' go.mod >> "$RUNNER_TEMP/go-before.txt"
 
     - name: Update dependencies (controlled)
       if: inputs.strategy == 'controlled' && steps.check_existing_pr.outputs.exists != 'true'
@@ -156,6 +178,7 @@ runs:
         else
           after=$(go list -m -f '{{.Path}}@{{.Version}}' all | sort)
         fi
+        after=$(awk '$1 == "go" { print "go@" $2 }' go.mod; printf "%s\n" "$after")
 
         before=$(cat "$RUNNER_TEMP/go-before.txt")
         updates=""
